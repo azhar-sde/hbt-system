@@ -1180,7 +1180,7 @@ function pTasks(){
 /* ================= WORK ================= */
 function pWork(){
   const sub=S.sub.work,tabs=[['log','Daily log'],['updates','Updates'],['wins','Achievements'],['oneonone','1:1s & feedback'],['goals','Goals'],['career','Career'],['summary','Summaries']];
-  const acts=`${seg('work',tabs,sub)}`;
+  const acts=`${seg('work',tabs,sub)}${workMode()?'':`<button class="btn" data-act="importWork" title="Merge a SecondBrain-work file (.json or .zip) from the work Mac">${icon('download')}Import from work Mac</button>`}`;
   const body={log:workLog,updates:workUpdates,wins:workWins,oneonone:workOneOnOne,goals:workGoals,career:workCareer,summary:workSummary}[sub]();
   return header(workMode()?'Work log':'Work',workMode()?'This Mac keeps only work data. Send it to your iPhone weekly.':`${esc(DB.settings.role||'')} · log what you do daily, collect wins, roll them up.`,acts)+body;
 }
@@ -1396,17 +1396,22 @@ function pSettings(){
   const isIOS=/iPhone|iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   return header('Sync & settings',wm?'Work Mac mode — only work data lives here.':'Your data lives on this device. iCloud Drive holds the backup that moves it between devices.')+
   `<div class="cols"><div class="stack">
-   <div class="card"><h3>${icon('settings')}iCloud Drive backup</h3>
+   <div class="card"><h3>${icon('settings')}${wm?'Backup &amp; send to iPhone':'iCloud Drive backup'}</h3>
     <div class="row wrap" style="gap:18px;margin-bottom:12px"><div><div class="tiny muted">Last backup</div><b>${l.lastBackup?relTime(l.lastBackup):'Never'}</b></div><div><div class="tiny muted">Changes since</div><b>${l.changed?'Yes':'No'}</b></div><div><div class="tiny muted">Items</div><b class="num">${all().length}</b></div></div>
     <label class="tog small"><input type="checkbox" id="incFiles" ${l.noFiles?'':'checked'}><span>Include attachments (<span id="fsize">…</span>)</span></label>
-    <div class="row wrap"><button class="btn acc" data-act="backup">${icon('upload')}${wm?'Export work log':'Quick sync file (.json)'}</button>${wm?'':`<button class="btn" data-act="backupZip">${icon('upload')}Full backup (.zip)</button>`}<button class="btn" data-act="import">${icon('download')}${wm?'Import work file':'Load & merge'}</button></div>
+    <div class="row wrap"><button class="btn acc" data-act="backup">${icon('upload')}${wm?'Export work log':'Quick sync file (.json)'}</button><button class="btn" data-act="backupZip">${icon('upload')}${wm?'Full work backup (.zip)':'Full backup (.zip)'}</button><button class="btn" data-act="import">${icon('download')}${wm?'Import work file':'Load & merge'}</button></div>
     <input type="file" id="importFile" accept=".json,.zip,application/json,application/zip" hidden>
     ${wm?'':`<p class="small muted mt" style="margin-bottom:0"><b>Quick sync</b> = one small file you replace each time (fast, for iPhone ⇄ iPad). <b>Full backup</b> = a dated .zip with your data, every attachment as a normal file, and readable Markdown copies of notes, journal, updates and people — open it without the app, keep one a month. Last full backup: <b>${l.lastZip?relTime(l.lastZip):'never'}</b>.</p>`}
-    ${wm?`<p class="small ink2 mt">Each week: <b>Export work log</b> → AirDrop the file to your iPhone → open Second Brain there → <b>Load &amp; merge</b>. Your work entries are added; nothing personal ever comes to this Mac.</p>`:
+    ${wm?`<p class="small ink2 mt">Each week: <b>Export work log</b> → AirDrop the file to your iPhone → open Second Brain there → <b>Work › Import from work Mac</b> (or Sync &amp; settings › <b>Import work data</b>). Your work entries are added; nothing personal ever comes to this Mac.</p>
+    <p class="small muted mt" style="margin-bottom:0"><b>Full work backup</b> = a dated .zip of everything on this Mac: work data, every attachment as a normal file, and readable Markdown copies (work log by month, updates, achievements, people). Keep one a month in your work OneDrive or Documents folder, or AirDrop it to your iPhone and use <b>Import work data</b> there. <b>Import work file</b> here restores it on a new work Mac. Last full backup: <b>${l.lastZip?relTime(l.lastZip):'never'}</b>.</p>`:
     `<ol class="small ink2 mt" style="padding-left:18px;margin-bottom:0"><li>${isIOS?'Tap <b>Quick sync file</b> → <b>Save to Files</b> → <b>iCloud Drive › Second Brain</b> → <b>Replace</b>.':'Click <b>Quick sync file</b>. In Safari, set Settings › General › File download location to iCloud Drive › Second Brain so it lands there automatically.'}</li>
      <li>On your other device, tap <b>Load &amp; merge</b> and pick <b>SecondBrain-backup.json</b>. Newer edits win; nothing is lost.</li>
-     <li>Work Mac files (<b>SecondBrain-work-….json</b>) merge the same way — AirDrop them over and load them here.</li></ol>`}
+     <li>Work Mac files (<b>SecondBrain-work-….json</b> or <b>.zip</b>): AirDrop them over and use <b>Import work data</b> below.</li></ol>`}
    </div>
+   ${wm?'':`<div class="card" id="workimport"><h3>${icon('work')}Work data from the work Mac</h3>
+    <div class="row wrap" style="gap:18px;margin-bottom:12px"><div><div class="tiny muted">Last import</div><b>${l.lastWorkImport?relTime(l.lastWorkImport):'Never'}</b></div>${l.lastWorkFile?`<div><div class="tiny muted">File exported</div><b>${relTime(l.lastWorkFile)}</b></div>`:''}<div><div class="tiny muted">Work items here</div><b class="num">${all().filter(isWorkItem).length}</b></div></div>
+    <button class="btn acc" data-act="importWork">${icon('download')}Import work data</button>
+    <p class="small ink2 mt" style="margin-bottom:0">Takes a <b>SecondBrain-work-….json</b> (Export work log) or <b>SecondBrain-work-….zip</b> (Full work backup) from the work Mac and merges only work items — logs, achievements, updates, feedback, work goals and tasks, skills, work people and their notes, with attachments. Newer edits win, so nothing you changed here is overwritten by an older file. Your settings and vault are never touched.</p></div>`}
    <div class="card"><h3>${icon('phone')}This device</h3>
     <div class="seg mb">${[['personal','Personal device'],['work','Work Mac — work log only']].map(([v,lab])=>`<button class="${l.mode===v?'on':''}" data-act="setMode" data-v="${v}">${lab}</button>`).join('')}</div>
     <p class="small muted" style="margin:0">Work-only mode keeps work logs, achievements, feedback, work goals and tasks, skills, work time blocks, and your work people (managers, colleagues, clients, mentors) with their 1:1 notes. Anyone marked “Keep off my work Mac” stays personal. Habits, journal, health and family never go there.</p></div>
@@ -1977,14 +1982,18 @@ async function zipRead(buf){
 }
 const safeName=s=>String(s||'untitled').replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g,'').replace(/\s+/g,' ').trim().slice(0,80)||'untitled';
 async function buildFullZip(){
-  const enc=new TextEncoder(),E=[],items=Object.values(DB.items),byType={};
+  const wm=workMode(),keep=i=>!wm||isWorkItem(i)||(i.deleted&&WORK_TYPES.includes(i.type));
+  const enc=new TextEncoder(),E=[],items=Object.values(DB.items).filter(keep),byType={};
+  const all=t=>items.filter(i=>!i.deleted&&(!t||i.type===t)),relOf=(id,t)=>related(id).filter(i=>i.type===t&&keep(i));
   items.forEach(i=>{(byType[i.type]=byType[i.type]||[]).push(i)});
   const fileMeta=[];
   for(const f of items.filter(i=>i.type==='file'&&!i.deleted)){const b=await IDB.get(f.id);if(!b)continue;const path=`attachments/${safeName(title(get(f.parent))||'Unfiled')}/${f.id.slice(-6)}-${safeName(f.title)}`;E.push({name:path,data:new Uint8Array(await b.arrayBuffer())});fileMeta.push([f.id,path])}
   const paths=Object.fromEntries(fileMeta);
   for(const [t,arr] of Object.entries(byType))E.push({name:`data/items/${t}.json`,data:JSON.stringify(arr.map(i=>i.type==='file'&&paths[i.id]?{...i,path:paths[i.id]}:i),null,1)});
-  if(DB.vault)E.push({name:'data/vault.json',data:JSON.stringify(DB.vault)});
-  E.push({name:'data/settings.json',data:JSON.stringify(DB.settings,null,1)},{name:'data/habit-log.json',data:JSON.stringify(DB.hl)});
+  if(DB.vault&&!wm)E.push({name:'data/vault.json',data:JSON.stringify(DB.vault)});
+  E.push({name:'data/meta.json',data:JSON.stringify({app:'second-brain',scope:wm?'work':'full',device:wm?'Work Mac':(navigator.platform||'device'),exportedAt:Date.now(),items:items.length})});
+  E.push({name:'data/settings.json',data:JSON.stringify(DB.settings,null,1)});
+  if(!wm)E.push({name:'data/habit-log.json',data:JSON.stringify(DB.hl)});
   const md=(t,b)=>`# ${t}\n\n${b||''}\n`;
   all('note').forEach(n=>E.push({name:`markdown/notes/${safeName(n.para||'Resources')}/${safeName(n.title)}.md`,data:md(n.title,`${n.date?'*'+n.date+'*\n\n':''}${n.body||''}`)}));
   all('journal').forEach(j=>E.push({name:`markdown/journal/${j.date}.md`,data:md('Journal '+j.date,[['Grateful for',j.gratitude],['What would make today great',j.great],['Affirmation',j.affirmation||j.intention],['Amazing things today',j.amazing],['Could have been better',j.better],['Journal',j.body]].filter(x=>x[1]).map(([h,v])=>`## ${h}\n${v}`).join('\n\n'))}));
@@ -1995,16 +2004,17 @@ async function buildFullZip(){
   Object.entries(months).forEach(([m,ls])=>E.push({name:`markdown/work-log/${m}.md`,data:md('Work log '+m,ls.sort((a,b)=>a.date<b.date?-1:1).map(l=>`- ${l.date} · ${l.title} (${l.project||''}, ${l.category||''})`).join('\n'))}));
   E.push({name:'markdown/achievements.md',data:md('Achievements',all('win').sort((a,b)=>a.date<b.date?1:-1).map(w=>`- ${w.date} · **${w.title}** — ${w.impact||''}`).join('\n'))});
   E.push({name:'markdown/goals.md',data:md('Goals',all('goal').map(g=>`## ${g.title} (${goalProgress(g)}%)\n${g.area} · ${g.timeframe||''} · ${g.status}\n${(g.milestones||[]).map(m=>`- [${m.done?'x':' '}] ${m.t}`).join('\n')}`).join('\n\n'))});
-  const hs=habits(),days=[...new Set(Object.keys(DB.hl).map(k=>k.split('|')[1]))].sort();
-  E.push({name:'markdown/habits.csv',data:'date,'+hs.map(h=>'"'+h.title.replace(/"/g,'""')+'"').join(',')+'\n'+days.map(d=>d+','+hs.map(h=>{const v=hval(h,d);return v==null?'':typeof v==='number'?Math.round(v*100)/100:String(v)}).join(',')).join('\n')});
-  E.push({name:'README.txt',data:`Second Brain — full backup (${new Date().toLocaleString()})\n\ndata/        everything the app needs to restore (JSON). vault.json is encrypted — only your master password opens it. Load this .zip with “Load & merge”.\nattachments/ your photos, screenshots and documents as normal files, in folders by the item they belong to.\nmarkdown/    human-readable copies: notes, journal, updates, people, reviews, work log, goals, habits.csv.\n\nYou can open any of these files without the app.\n`});
+  if(!wm){const hs=habits(),days=[...new Set(Object.keys(DB.hl).map(k=>k.split('|')[1]))].sort();
+  E.push({name:'markdown/habits.csv',data:'date,'+hs.map(h=>'"'+h.title.replace(/"/g,'""')+'"').join(',')+'\n'+days.map(d=>d+','+hs.map(h=>{const v=hval(h,d);return v==null?'':typeof v==='number'?Math.round(v*100)/100:String(v)}).join(',')).join('\n')})}
+  E.push({name:'README.txt',data:wm?`Second Brain — work backup from the work Mac (${new Date().toLocaleString()})\n\nOnly work data is in here: work log, achievements, weekly updates, feedback, work goals and tasks, skills, work people and their notes, and their attachments. Nothing personal and no vault.\n\ndata/        what the app needs to restore or merge (JSON). Load this .zip with “Load & merge” on the work Mac or on your iPhone/iPad.\nattachments/ screenshots and documents as normal files.\nmarkdown/    readable copies: work log by month, updates, achievements, people, notes, goals.\n`:`Second Brain — full backup (${new Date().toLocaleString()})\n\ndata/        everything the app needs to restore (JSON). vault.json is encrypted — only your master password opens it. Load this .zip with “Load & merge”.\nattachments/ your photos, screenshots and documents as normal files, in folders by the item they belong to.\nmarkdown/    human-readable copies: notes, journal, updates, people, reviews, work log, goals, habits.csv.\n\nYou can open any of these files without the app.\n`});
   return zipBuild(E);
 }
 async function readZipBackup(file){
   const z=await zipRead(await file.arrayBuffer()),dec=new TextDecoder(),j=n=>z[n]?JSON.parse(dec.decode(z[n])):null;
   const items={};Object.keys(z).filter(n=>/^data\/items\/.+\.json$/.test(n)).forEach(n=>j(n).forEach(i=>{items[i.id]=i}));
   const blobs={};Object.values(items).forEach(i=>{if(i.type==='file'&&i.path&&z[i.path])blobs[i.id]=new Blob([z[i.path]],{type:i.mime||guessMime(i.title)})});
-  return {app:'second-brain',v:3,scope:'full',settings:j('data/settings.json'),items,hl:j('data/habit-log.json')||{},blobs,vault:j('data/vault.json')};
+  const meta=j('data/meta.json')||{};
+  return {app:'second-brain',v:3,scope:meta.scope||'full',exportedAt:meta.exportedAt,settings:j('data/settings.json'),items,hl:j('data/habit-log.json')||{},blobs,vault:j('data/vault.json')};
 }
 
 /* ================= Goals: vision→action, 90-day plan, ideas ================= */
@@ -2764,13 +2774,14 @@ async function backup(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);markBacked();
 }
 function markBacked(){DB.local.lastBackup=Date.now();DB.local.changed=false;persist(false);render();toast('Backup saved')}
-async function backupZip(){toast('Building your full backup…');const z=await buildFullZip();const ok=await shareOrDownload(`SecondBrain-${TODAY()}.zip`,z);if(ok){DB.local.lastZip=Date.now();DB.local.lastBackup=Date.now();DB.local.changed=false;persist(false);render();toast(`Full backup ready (${fmtSize(z.size)})`)}}
-async function importAny(file){try{if(/\.zip$/i.test(file.name)||file.type.includes('zip'))await mergeData(await readZipBackup(file));else mergeData(JSON.parse(await file.text()))}catch(err){toast('Could not read that file: '+err.message)}}
-async function mergeData(d){
+async function backupZip(){toast('Building your full backup…');const z=await buildFullZip();const ok=await shareOrDownload(`SecondBrain-${workMode()?'work-':''}${TODAY()}.zip`,z);if(ok){DB.local.lastZip=Date.now();DB.local.lastBackup=Date.now();DB.local.changed=false;persist(false);render();toast(`Full backup ready (${fmtSize(z.size)})`)}}
+async function importAny(file,opt={}){try{if(/\.zip$/i.test(file.name)||file.type.includes('zip'))await mergeData(await readZipBackup(file),opt);else await mergeData(JSON.parse(await file.text()),opt)}catch(err){toast('Could not read that file: '+err.message)}}
+function importWork(){let inp=$('#workFile');if(!inp){inp=document.createElement('input');inp.type='file';inp.id='workFile';inp.accept='.json,.zip,application/json,application/zip';inp.hidden=true;document.body.appendChild(inp)}inp.value='';inp.click()}
+async function mergeData(d,opt={}){
   if(!d||d.app!=='second-brain'||!d.items){toast('That file isn\u2019t a Second Brain backup');return}
-  const wm=workMode();let added=0,updated=0;
+  const wo=!!opt.workOnly,wm=workMode()||wo;let added=0,updated=0,skipped=0;
   for(const [id,inc] of Object.entries(d.items)){
-    if(wm&&!isWorkItem(inc)&&!(inc.deleted&&WORK_TYPES.includes(inc.type)))continue;
+    if(wm&&!isWorkItem(inc)&&!(inc.deleted&&WORK_TYPES.includes(inc.type))){if(!inc.deleted)skipped++;continue}
     const cur=DB.items[id];
     if(!cur){if(!inc.deleted)added++;DB.items[id]=inc}
     else if((inc.updatedAt||0)>(cur.updatedAt||0)){updated++;DB.items[id]=inc}
@@ -2778,9 +2789,10 @@ async function mergeData(d){
   let nf=0;for(const [k,b] of Object.entries(d.blobs||{})){if(!DB.items[k]||DB.items[k].deleted)continue;if(!(await IDB.get(k))){await IDB.put(k,b);nf++}}
   for(const [k,v] of Object.entries(d.files||{})){const fid=k.replace(/^t_/,'');if(!DB.items[fid]||DB.items[fid].deleted)continue;if(!(await IDB.get(k))){await IDB.put(k,b64ToBlob(v.d,v.t));if(!k.startsWith('t_'))nf++}}
   if(!wm)for(const [k,e] of Object.entries(d.hl||{})){const c=DB.hl[k];if(!c||(e.u||0)>(c.u||0))DB.hl[k]=e}
-  if(d.settings&&(d.settings.u||0)>(DB.settings.u||0)){DB.settings={...DB.settings,...d.settings}}
-  const nv=d.vault?await mergeVault(d.vault):0;
-  syncProjects();persist();render();toast(`Merged from ${d.scope==='work'?'work file':'backup'}: ${added} new, ${updated} updated${nf?`, ${nf} attachments`:''}${nv?`, ${nv} vault items`:''}`);
+  if(wo){const pr=(d.settings&&d.settings.projects)||[];if(pr.length)DB.settings.projects=[...new Set([...(DB.settings.projects||[]),...pr])];DB.local.lastWorkImport=Date.now();DB.local.lastWorkFile=d.exportedAt||null}
+  else if(d.settings&&(d.settings.u||0)>(DB.settings.u||0)){DB.settings={...DB.settings,...d.settings}}
+  const nv=d.vault&&!wo?await mergeVault(d.vault):0;
+  syncProjects();persist();render();toast(wo?`Imported from work Mac: ${added} new, ${updated} updated${nf?`, ${nf} attachments`:''}${skipped?` · ${skipped} non-work items ignored`:''}`:`Merged from ${d.scope==='work'?'work file':'backup'}: ${added} new, ${updated} updated${nf?`, ${nf} attachments`:''}${nv?`, ${nv} vault items`:''}`);
 }
 
 /* ================= graph ================= */
@@ -2974,6 +2986,7 @@ const ACT={
  answerPrompt:a=>openEditor('discovery',null,{title:PROMPTS[+a.dataset.p],section:'Reflection'}),
  backup:()=>backup(),
  import:()=>$('#importFile').click(),
+ importWork:()=>importWork(),
  setMode:a=>{const v=a.dataset.v;if(v===DB.local.mode)return;
    if(v==='work'){if(!confirm('Switch this device to Work-only mode? Personal items (habits, people, notes, journal…) will be removed from THIS device only.'))return;
      for(const [id,i] of Object.entries(DB.items))if(!isWorkItem(i))delete DB.items[id];DB.hl={}}
@@ -3006,6 +3019,7 @@ document.addEventListener('change',e=>{
   const el=e.target;
   if(el.dataset.change==='hSet'){const h=get(el.dataset.h);setHv(h.id,el.dataset.d,h.kind==='time'?el.value:(el.value===''?null:+el.value));render()}
   if(el.id==='importFile'&&el.files[0]){importAny(el.files[0]);el.value=''}
+  if(el.id==='workFile'&&el.files[0]){importAny(el.files[0],{workOnly:true});el.value=''}
   if(el.id==='icsFile'&&el.files[0]){el.files[0].text().then(importICS);el.value=''}
   if(el.dataset.change==='remOn'||el.dataset.change==='remTime'){const rs=reminders();const r=rs[+el.dataset.i];if(el.dataset.change==='remOn')r.on=el.checked;else r.time=el.value;DB.settings.reminders=rs;DB.settings.u=Date.now();persist()}
   if(el.dataset.change==='notifyOpen'){DB.local.notify=el.checked;persist(false);if(el.checked&&window.Notification&&Notification.permission==='default')Notification.requestPermission();startNotifier();toast(el.checked?'Notifications on while the app is open':'Off')}
