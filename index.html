@@ -679,6 +679,11 @@ body.privacy .app,body.privacy #drawer,body.privacy #modal{filter:blur(18px)}
 .gparts .bar i{display:block;height:100%;background:var(--goals);border-radius:6px;transition:width .4s}
 .pp-big{position:relative;padding:0;border:0;background:none;cursor:pointer;flex:none;display:block;width:64px;height:64px;min-width:64px}
 .pp-big span{position:absolute;right:-4px;bottom:-4px;font-size:13px;background:var(--panel);border-radius:50%;width:24px;height:24px;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.calcats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.calcat{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);text-align:left}
+.calcat small{font-size:11.5px;color:var(--ink3)}
+.calcat:hover:not([disabled]){border-color:var(--acc)}
+.calcat[disabled]{opacity:.45}
 </style>
 </head>
 <body>
@@ -983,7 +988,7 @@ function persist(changed=true){
 const get=id=>{const i=DB.items[id];return i&&!i.deleted?i:null};
 const all=t=>Object.values(DB.items).filter(i=>!i.deleted&&(!t||i.type===t));
 function put(it){it.updatedAt=Date.now();if(!it.createdAt)it.createdAt=it.updatedAt;delete it.sample;DB.items[it.id]=it;ensureTopics(it);persist()}
-function remove(id){const it=DB.items[id];if(!it)return;DB.items[id]={id,type:it.type,deleted:true,updatedAt:Date.now()};persist()}
+function remove(id){const it=DB.items[id];if(!it)return;const keep=['block','task'].includes(it.type)?{cal:{title:it.title,date:it.date,start:it.start,end:it.end,due:it.due,repeat:it.repeat,rdays:it.rdays,until:it.until,kind:it.kind,area:it.area}}:{};DB.items[id]={id,type:it.type,deleted:true,...keep,updatedAt:Date.now()};persist()}
 const hk=(h,d)=>h+'|'+d;
 const hv=(h,d)=>{const e=DB.hl[hk(h,d)];return e&&e.v!=='SKIP'?e.v:undefined};
 const isSkip=(h,d)=>{const e=DB.hl[hk(h&&h.id||h,d)];return !!e&&e.v==='SKIP'};
@@ -1710,6 +1715,7 @@ function remindersCard(){const rs=reminders(),l=DB.local;
    ${rs.map((r,i)=>`<div class="li" style="padding:6px 0"><input type="checkbox" ${r.on?'checked':''} data-change="remOn" data-i="${i}"><div class="t small">${esc(r.label)}<small>${{daily:'Every day',weekdays:'Weekdays',monthly:'Last day of the month'}[r.rule]||('Every '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][+r.rule.split(':')[1]])}</small></div>${withNow(`<input type="time" value="${r.time}" data-change="remTime" data-i="${i}" style="width:110px;min-height:34px;padding:4px 8px">`)}<button class="iconbtn" data-act="remDel" data-i="${i}" title="Remove" aria-label="Remove reminder">${icon('trash')}</button></div>`).join('')}${remTemplatesHTML()}
    <div class="small muted mt">Subscribe once to a private HBT Systems calendar feed. HBT republishes changes automatically; Apple Calendar refreshes the subscribed calendar periodically. Feed contains event titles and dates/times only — no notes or descriptions.</div>
    <div class="row wrap mt"><button class="btn acc" data-act="calendarEnable">${icon('calendar')}${l.calendarSubscriptionToken?'Update calendar feed':'Enable calendar subscription'}</button>${l.calendarSubscriptionToken?`<button class="btn" data-act="calendarCopy">${icon('copy')}Copy subscription URL</button><button class="btn" data-act="calendarRefresh">${icon('refresh-cw')}Sync now</button><button class="btn danger" data-act="calendarDisable">Revoke feed</button>`:''}<button class="btn" data-act="icsAll">${icon('download')}One-time .ics export</button><button class="btn" data-act="icsImport">${icon('upload')}Import a calendar file</button></div>
+   ${l.calendarSubscriptionToken?`<details class="mt"><summary class="small" style="cursor:pointer;font-weight:600">Separate calendars per category</summary><p class="tiny muted">Subscribe to any of these instead of (not as well as) the all-in-one feed, so Work, Personal, Health, People, Reminders and Time off each get their own calendar and colour.</p>${Object.entries(CAL_CATS).map(([k,n])=>`<div class="row" style="gap:6px;margin-bottom:6px"><b class="small" style="width:90px">${n}</b><input readonly value="${esc(calendarFeedUrl(k))}" onclick="this.select()" style="flex:1;font-size:12px"><button class="btn sm" data-act="calendarCopy" data-cat="${k}">${icon('copy')}Copy</button></div>`).join('')}</details>`:''}
    ${l.calendarSubscriptionToken?`<label class="fld mt"><span>Private calendar subscription URL</span><input readonly value="${esc(calendarFeedUrl())}" onclick="this.select()"></label><p class="small muted">Last published: ${l.calendarLastSync?new Date(l.calendarLastSync).toLocaleString(): 'Pending'}${l.calendarSyncError?' · Error: '+esc(l.calendarSyncError):''}</p><ol class="small ink2" style="padding-left:18px;margin-bottom:0"><li>Copy the URL above.</li><li>On iPhone/iPad: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar. Paste the URL.</li><li>On Mac: Calendar → File → New Calendar Subscription. Paste the URL.</li><li>Choose iCloud as the account/location if offered, so the subscription appears across your Apple devices.</li></ol><p class="tiny muted">Treat this URL like a password. Anyone who has it can view your calendar. Revoke it here if it is exposed.</p>`:''}
    <input type="file" id="icsFile" accept=".ics,text/calendar" hidden>
    <label class="tog small mt"><input type="checkbox" data-change="notifyOpen" ${l.notify?'checked':''}>Also notify me while the app is open</label>
@@ -1747,7 +1753,7 @@ const ICSD=['SU','MO','TU','WE','TH','FR','SA'];
 function blockRR(b){if(!b.repeat)return '';const dd=b.rdays&&b.rdays.length?b.rdays:[dow(b.date)];
   const r={daily:'FREQ=DAILY',weekdays:'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',weekly:'FREQ=WEEKLY',biweekly:'FREQ=WEEKLY;INTERVAL=2',monthly:'FREQ=MONTHLY',days:'FREQ=WEEKLY;BYDAY='+[1,2,3,4,5,6,0].filter(x=>dd.includes(x)).map(x=>ICSD[x]).join(',')}[b.repeat]||'';
   return r&&b.until?r+';UNTIL='+b.until.replace(/-/g,'')+'T235959':r}
-const blocksOn=d=>all('block').filter(b=>blockOccurs(b,d)).sort((a,b)=>tmin(a.start)-tmin(b.start));
+const blocksOn=d=>all('block').filter(b=>!b.cancelled&&blockOccurs(b,d)).sort((a,b)=>tmin(a.start)-tmin(b.start));
 const toHM=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
 function nextFree(d,dur){
   const bs=blocksOn(d).map(b=>[tmin(b.start),tmin(b.end)]);
@@ -2172,9 +2178,9 @@ function icsFold(l){const enc=new TextEncoder(),out=[];let cur='',n=0;for(const 
 function vevent(e){
   const st=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
   const L=['BEGIN:VEVENT','UID:'+e.uid+'@second-brain','DTSTAMP:'+st];
-  if(e.allDay){L.push('DTSTART;VALUE=DATE:'+e.date.replace(/-/g,''),'DTEND;VALUE=DATE:'+addDays(e.date,1).replace(/-/g,''))}
+  if(e.allDay){L.push('DTSTART;VALUE=DATE:'+e.date.replace(/-/g,''),'DTEND;VALUE=DATE:'+addDays(e.endDate&&e.endDate>e.date?e.endDate:e.date,1).replace(/-/g,''))}
   else{const end=e.end||toHM((tmin(e.start)+(e.dur||15))%1440);const endDate=tmin(end)<=tmin(e.start)?addDays(e.date,1):e.date;L.push('DTSTART:'+icsDT(e.date,e.start),'DTEND:'+icsDT(endDate,end))}
-  L.push('SUMMARY:'+icsEsc(e.title));if(e.desc)L.push('DESCRIPTION:'+icsEsc(e.desc));if(e.rrule)L.push('RRULE:'+e.rrule);if(e.rrule&&e.exdate&&e.exdate.length&&!e.allDay)L.push('EXDATE:'+e.exdate.map(x=>icsDT(x,e.start)).join(','));
+  if(e.seq!=null)L.push('SEQUENCE:'+e.seq);if(e.status)L.push('STATUS:'+e.status);if(e.cat&&CAL_CATS[e.cat])L.push('CATEGORIES:'+icsEsc(CAL_CATS[e.cat]));L.push('SUMMARY:'+icsEsc(e.title));if(e.desc)L.push('DESCRIPTION:'+icsEsc(e.desc));if(e.rrule)L.push('RRULE:'+e.rrule);if(e.rrule&&e.exdate&&e.exdate.length&&!e.allDay)L.push('EXDATE:'+e.exdate.map(x=>icsDT(x,e.start)).join(','));
   if(e.alarm!=null)L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(e.title),'TRIGGER:'+(e.alarm?'-PT'+e.alarm+'M':'PT0M'),'END:VALARM');
   L.push('END:VEVENT');return L.map(icsFold).join('\r\n');
 }
@@ -2223,19 +2229,21 @@ function calendarConfig(){
  return {api,token};
 }
 function makeCalendarToken(){const bytes=crypto.getRandomValues(new Uint8Array(32));return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
-function calendarFeedUrl(){const api=(DB.local.pushApiUrl||'').trim().replace(/\/$/,'');const t=DB.local.calendarSubscriptionToken;return api&&t?`${api}/calendar/${t}.ics`:''}
+function calendarFeedUrl(cat){const api=(DB.local.pushApiUrl||'').trim().replace(/\/$/,'');const t=DB.local.calendarSubscriptionToken;return api&&t?`${api}/calendar/${t}${cat?'-'+cat:''}.ics`:''}
 function calendarProjection(){
- const events=reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true});
+ const events=reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true,off:true});
  // Keep calendar titles and timing only. Private descriptions, notes and habit cues stay on-device.
  return events.map(e=>{const x={...e};delete x.desc;return x});
 }
 async function syncCalendarFeed(){
  const {api,token}=calendarConfig(),calendarToken=DB.local.calendarSubscriptionToken;
  if(!calendarToken)return 'Calendar subscription is not enabled.';
- const ics=icsDoc(calendarProjection(),'HBT Systems').replace('PRODID:-//Second Brain//EN','PRODID:-//HBT Systems//EN');
- const res=await fetch(api+'/calendar/sync',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({calendarToken,ics})});
- if(!res.ok)throw new Error('Calendar feed update failed ('+res.status+').');
- const data=await res.json();DB.local.calendarLastSync=data.updatedAt||Date.now();DB.local.calendarSyncError='';localStorage.setItem(KEY,JSON.stringify(DB));
+ const evs=calendarProjection();let data={};
+ /* one feed with everything, plus one per category so each can be its own calendar */
+ for(const cat of ['',...Object.keys(CAL_CATS)]){const sub=cat?evs.filter(e=>e.cat===cat):evs;
+  const ics=icsDoc(sub,cat?'HBT · '+CAL_CATS[cat]:'HBT Systems').replace('PRODID:-//Second Brain//EN','PRODID:-//HBT Systems//EN');
+  const res=await fetch(api+'/calendar/sync',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({calendarToken:calendarToken+(cat?'-'+cat:''),ics})});
+  if(!res.ok)throw new Error('Calendar feed update failed ('+res.status+').');data=await res.json()}DB.local.calendarLastSync=data.updatedAt||Date.now();DB.local.calendarSyncError='';localStorage.setItem(KEY,JSON.stringify(DB));
  return 'Calendar feed updated. Apple Calendar will fetch it on its refresh schedule.';
 }
 async function enableCalendarFeed(){
@@ -2244,19 +2252,31 @@ async function enableCalendarFeed(){
 }
 async function revokeCalendarFeed(){
  const t=DB.local.calendarSubscriptionToken;if(!t)return;
- const {api,token}=calendarConfig();const res=await fetch(api+'/calendar/revoke',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({calendarToken:t})});
- if(!res.ok)throw new Error('Could not revoke calendar feed ('+res.status+').');
+ const {api,token}=calendarConfig();for(const cat of ['',...Object.keys(CAL_CATS)]){const res=await fetch(api+'/calendar/revoke',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({calendarToken:t+(cat?'-'+cat:'')})});
+ if(!res.ok)throw new Error('Could not revoke calendar feed ('+res.status+').')}
  DB.local.calendarSubscriptionToken='';DB.local.calendarLastSync=0;DB.local.calendarSyncError='';persist(false);
 }
 
+/* calendars: each category can go to its own Apple Calendar */
+const CAL_CATS={reminders:'Reminders',work:'Work',personal:'Personal',health:'Health',people:'People',off:'Time off'};
+const blockCat=b=>({Health:'health',Personal:'personal'}[b.kind]||'work');
+const taskCat=t=>t.area==='Work'?'work':t.area==='Health'?'health':'personal';
+const seqOf=u=>Math.max(0,Math.floor(((u||0)-1767225600000)/1000));
 function reminderEvents(opts){
   const evs=[];
   if(opts.rules)reminders().filter(r=>r.on).forEach(r=>evs.push({uid:r.id,date:nextDateFor(r.rule),start:r.time,dur:15,title:r.label,rrule:ruleRR(r.rule),alarm:0,desc:'From your Second Brain reminders.'}));
   if(opts.habits)habits().filter(h=>h.remind).forEach(h=>evs.push({uid:'hab-'+h.id,date:TODAY(),start:h.remind,dur:10,title:'✓ '+h.title+(h.twoMin?' (2-min: '+h.twoMin+')':''),rrule:'FREQ=DAILY',alarm:0,desc:h.cue||''}));
-  if(opts.blocks){const end='9999-12-31';all('block').forEach(b=>{if(b.repeat){evs.push({uid:'blk-'+b.id,date:nextOcc({...b,until:''}),start:b.start,end:b.end,title:b.title,rrule:blockRR(b),exdate:b.except,alarm:blockAlarm(),desc:b.body||''})}else if(b.date>=TODAY()&&b.date<=end)evs.push({uid:'blk-'+b.id,date:b.date,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''})})}
+  if(opts.blocks){const end='9999-12-31';all('block').filter(b=>!b.cancelled).forEach(b=>{if(b.repeat){evs.push({uid:'blk-'+b.id,date:nextOcc({...b,until:''}),start:b.start,end:b.end,title:b.title,rrule:blockRR(b),exdate:b.except,alarm:blockAlarm(),desc:b.body||''})}else if(b.date>=TODAY()&&b.date<=end)evs.push({uid:'blk-'+b.id,date:b.date,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''})})}
   if(opts.tasks)openTasks().filter(t=>(t.due||t.plannedOn)&&(t.due||t.plannedOn)>=addDays(TODAY(),-1)).forEach(t=>evs.push({uid:'task-'+t.id,date:t.due||t.plannedOn,start:'09:00',dur:15,title:'☐ '+t.title,alarm:15,desc:t.body||'Task reminder'}));
   if(opts.birthdays)all('person').filter(p=>p.nextContact&&p.nextContact>=TODAY()).forEach(p=>evs.push({uid:'next-'+p.id,date:p.nextContact,allDay:true,title:'🤝 Catch up with '+p.title,alarm:null}));
   if(opts.birthdays)all('person').filter(p=>p.birthday).forEach(p=>{const b=parseD(p.birthday),n=parseD(TODAY());let y=n.getFullYear();if(new Date(y,b.getMonth(),b.getDate())<n)y++;evs.push({uid:'bday-'+p.id,date:ymd(new Date(y,b.getMonth(),b.getDate())),allDay:true,title:'🎂 '+p.title+'\u2019s birthday',rrule:'FREQ=YEARLY',alarm:null})});
+  evs.forEach(e=>{if(e.cat)return;const id=e.uid.replace(/^(blk|task|next|bday|hab)-/,'');const it=get(id);
+    e.cat=e.uid.startsWith('blk-')&&it?blockCat(it):e.uid.startsWith('task-')&&it?taskCat(it):/^(next|bday)-/.test(e.uid)?'people':'reminders';if(it&&e.seq==null)e.seq=seqOf(it.updatedAt)});
+  if(opts.off)all('off').filter(o=>(o.end||o.date)>=addDays(TODAY(),-1)).forEach(o=>evs.push({uid:'off-'+o.id,date:o.date,endDate:o.end||o.date,allDay:true,title:(o.kind==='Vacation'?'🏖️ ':'🎉 ')+(o.title||o.kind||'Day off'),alarm:null,cat:'off',seq:seqOf(o.updatedAt)}));
+  if(opts.cancelled){const since=Date.now()-90*864e5;
+    all('block').filter(b=>b.cancelled).forEach(b=>evs.push({uid:'blk-'+b.id,date:b.repeat?nextOcc({...b,cancelled:false,until:''}):b.date,start:b.start,end:b.end,title:b.title,rrule:blockRR(b),status:'CANCELLED',seq:seqOf(b.updatedAt),cat:blockCat(b),alarm:null}));
+    Object.values(DB.items).filter(x=>x.deleted&&x.cal&&x.updatedAt>since).forEach(x=>{const c=x.cal;if(x.type==='block'&&c.date)evs.push({uid:'blk-'+x.id,date:c.date,start:c.start,end:c.end,title:c.title||'Cancelled',rrule:c.repeat?blockRR({...c}):'',status:'CANCELLED',seq:seqOf(x.updatedAt),cat:blockCat(c),alarm:null});
+      if(x.type==='task'&&c.due)evs.push({uid:'task-'+x.id,date:c.due,start:'09:00',dur:15,title:'☐ '+(c.title||''),status:'CANCELLED',seq:seqOf(x.updatedAt),cat:taskCat(c),alarm:null})});}
   return evs;
 }
 function nextOcc(b){let d=b.date>TODAY()?b.date:TODAY();for(let i=0;i<40;i++){if(blockOccurs(b,d))return d;d=addDays(d,1)}return d}
@@ -2968,6 +2988,7 @@ function calAllDay(d){
   all('task').filter(t=>t.due===d).forEach(t=>out.push({id:t.id,t:t.title,c:t.area==='Work'?'var(--work)':'var(--tasks)',ic:t.status==='Done'?'✓':'☐',done:t.status==='Done'}));
   all('goal').filter(g=>g.due===d&&g.status!=='Done').forEach(g=>out.push({id:g.id,t:g.title,c:'var(--goals)',ic:'🎯'}));
   all('person').forEach(p=>{if(bdayOn(p,d))out.push({id:p.id,t:p.title+'’s birthday',c:'var(--people)',ic:'🎂'});if(p.nextContact===d)out.push({id:p.id,t:'Catch up · '+p.title,c:'var(--people)',ic:'🤝'})});
+  all('block').filter(b=>b.cancelled&&blockOccurs({...b,cancelled:false},d)).forEach(b=>out.push({id:b.id,t:b.title+' (cancelled)',c:'var(--ink3)',ic:'✕',done:true,d}));
   all('note').filter(n=>n.kind==='catchup'&&n.date===d).forEach(n=>out.push({id:n.id,t:n.title.replace(/ — .*$/,''),c:'var(--people)',ic:'✓'}));
   return out;
 }
@@ -3400,6 +3421,18 @@ function composeChange(el){
   return false;
 }
 
+/* calendar export: one file per category, so each lands in its own Apple Calendar */
+function openCalExport(){
+  const evs=reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true,off:true,cancelled:true});
+  const n=c=>evs.filter(e=>e.cat===c&&e.status!=='CANCELLED').length,x=c=>evs.filter(e=>e.cat===c&&e.status==='CANCELLED').length;
+  $('#modal').innerHTML=`<div class="scrim center" data-act="scrimM"><div class="modal" style="width:min(520px,100%)"><div class="mh"><h3>📅 Add to Apple Calendar</h3><span style="flex:1"></span><button class="iconbtn" data-act="closeM">${icon('x')}</button></div>
+   <div class="mb"><p class="small ink2" style="margin-top:0">Each category is its own file and calendar name. On import, pick (or create) a matching calendar — e.g. <b>HBT · Work</b> — so each gets its own colour and can be shown or hidden.</p>
+   <div class="calcats">${Object.entries(CAL_CATS).map(([k,nm])=>`<button class="calcat" data-act="icsCat" data-cat="${k}" ${n(k)+x(k)?'':'disabled'}><b>${nm}</b><small>${n(k)} event${n(k)===1?'':'s'}${x(k)?` · ${x(k)} cancelled`:''}</small></button>`).join('')}</div>
+   <button class="btn mt" style="width:100%;justify-content:center" data-act="icsCat" data-cat="">Everything in one file (${evs.filter(e=>e.status!=='CANCELLED').length})</button>
+   <label class="tog small mt"><input type="checkbox" id="icsCancel" checked>Include cancellations (deleted or cancelled events from the last 90 days)</label>
+   <p class="tiny muted" style="margin-bottom:0">Re-importing updates events with the same ID. Cancelled events are sent as <b>Cancelled</b>; Apple Calendar shows them struck through or removes them, depending on the device. For automatic updates and removals, use the calendar subscription in Settings.</p></div></div></div>`;
+}
+
 /* ================= v15: people filters & photos, notification templates, goal progress from habits/tasks ================= */
 function filterPeople(ps,k){
   const q=(S.sub[k+'Q']||'').toLowerCase(),c=S.sub[k+'C']||'all',r=S.sub[k+'R']||'all',so=S.sub[k+'S']||'name';
@@ -3510,7 +3543,7 @@ function detailBody(it){
    case 'metric':return kv([['Date',fmtDay(it.date)],['Measure',esc(it.kind)],['Value',esc(it.value)]])+rich(it.body);
    case 'note':return `<div class="row wrap mb"><span class="small muted">File in:</span>${OPT.para.map(p=>`<button class="btn sm ${(it.para||'Resources')===p?'acc':''}" data-act="para" data-id="${it.id}" data-v="${p}">${p}</button>`).join('')}</div>`+rich(it.body,{id:it.id,k:'body'});
    case 'file':{const p=it.parent&&get(it.parent);return `<div class="mb">${isImg(it)?`<img class="vimg" style="border-radius:14px;max-height:50vh" data-fid="${it.id}" alt="">`:`<div class="vdoc" style="border-radius:14px;background:var(--sunk)"><span class="ext big">${esc(extOf(it.title))}</span><b>${esc(it.title)}</b></div>`}</div><div class="row mb"><button class="btn pri sm" data-act="openFile" data-id="${it.id}">${icon('download')}Open</button><span class="small muted">${fmtSize(it.size||0)}${p?' · attached to '+chip(p):''}</span></div>`+rich(it.body)}
-   case 'block':return kv([['When',`${fmtDay(it.date)} · ${fmtTime(it.start)}–${fmtTime(it.end)}`],['Repeats',esc(RPT_TXT(it))],['Skipped on',(it.except||[]).length?(it.except||[]).map(x=>`${fmtDate(x)} <a href="#" data-act="unskipOcc" data-id="${it.id}" data-d="${x}">undo</a>`).join(' · '):''],['Type',esc(it.kind)]])+`<div class="row wrap mb"><button class="btn sm acc" data-act="focus" data-block="${it.id}">🎯 Start focus</button>${it.repeat&&S.occ&&blockOccurs(it,S.occ)?`<button class="btn sm" data-act="skipOcc" data-id="${it.id}" data-d="${S.occ}" title="Remove only this occurrence">Skip ${fmtDate(S.occ,{weekday:'short',month:'short',day:'numeric'})} only</button>`:''}${it.repeat?`<button class="btn sm" data-act="endRepeat" data-id="${it.id}" title="Keep past occurrences, stop future ones">End repeat${S.occ?' before this':' today'}</button>`:''}</div>`+rich(it.body);
+   case 'block':return kv([['When',`${fmtDay(it.date)} · ${fmtTime(it.start)}–${fmtTime(it.end)}`],['Repeats',esc(RPT_TXT(it))],['Skipped on',(it.except||[]).length?(it.except||[]).map(x=>`${fmtDate(x)} <a href="#" data-act="unskipOcc" data-id="${it.id}" data-d="${x}">undo</a>`).join(' · '):''],['Type',esc(it.kind)]])+`<div class="row wrap mb"><button class="btn sm acc" data-act="focus" data-block="${it.id}">🎯 Start focus</button>${it.repeat&&S.occ&&blockOccurs(it,S.occ)?`<button class="btn sm" data-act="skipOcc" data-id="${it.id}" data-d="${S.occ}" title="Remove only this occurrence">Skip ${fmtDate(S.occ,{weekday:'short',month:'short',day:'numeric'})} only</button>`:''}${it.cancelled?`<button class="btn sm acc" data-act="restoreBlock" data-id="${it.id}">Restore event</button>`:`<button class="btn sm" data-act="cancelBlock" data-id="${it.id}" title="Keeps it here, struck through, and removes it from Apple Calendar on the next export or sync">Cancel event</button>`}${it.repeat?`<button class="btn sm" data-act="endRepeat" data-id="${it.id}" title="Keep past occurrences, stop future ones">End repeat${S.occ?' before this':' today'}</button>`:''}</div>`+rich(it.body);
    case 'update':return kv([['Period',`${fmtDate(it.start)} – ${fmtDate(it.end,{month:'short',day:'numeric',year:'numeric'})}`],['Status',it.sent?'Sent':'Draft']])+`<div class="row wrap mb"><button class="btn sm" data-act="copyItem" data-id="${it.id}">${icon('copy')}Copy</button><button class="btn sm" data-act="mailItem" data-id="${it.id}">Email</button></div><pre class="upd">${esc(it.body||'')}</pre>`;
    case 'trade':return `<div class="big ${it.pnl>0?'up':it.pnl<0?'down':''}">${it.pnl!=null?(it.pnl>0?'+':'')+it.pnl:'Open'}</div>`+kv([['Date',fmtDay(it.date)],['Direction',esc(it.direction)],['Setup',esc(it.setup)],['Entry / stop / target',[it.entry,it.stop,it.target].map(x=>x??'–').join(' / ')],['Size',it.size??''],['Rules followed',it.followed?'Yes ✓':'No ✗'],['Emotion',esc(it.emotion)]])+rich(it.body);
    case 'vision':return `<div class="big mb">${esc(it.words||'')}</div>`+VISION_CATS.map(c=>it['v_'+c]?`<div class="h3" style="margin:12px 0 4px">${c}</div>${rich(it['v_'+c])}`:'').join('')+`<button class="btn sm mt" data-act="goVision">Open Vision page</button>`;
@@ -3868,9 +3901,12 @@ const ACT={
  mailItem:a=>{const it=get(a.dataset.id),m=managerOf();location.href=`mailto:${encodeURIComponent(m&&m.email||'')}?subject=${encodeURIComponent(it.title)}&body=${encodeURIComponent(it.body||'')}`},
  calendarEnable:async()=>{try{const u=$('#pushApiUrl'),t=$('#pushApiToken');if(u)DB.local.pushApiUrl=u.value.trim();if(t)DB.local.pushApiToken=t.value.trim();persist(false);clearTimeout(calendarSyncTimer);toast(await enableCalendarFeed());clearTimeout(calendarSyncTimer);render()}catch(e){toast(e.message||'Could not enable calendar subscription')}},
  calendarRefresh:async()=>{try{toast(await syncCalendarFeed());render()}catch(e){toast(e.message||'Could not refresh calendar feed')}},
- calendarCopy:()=>{const u=calendarFeedUrl();if(u)copy(u)},
+ calendarCopy:a=>{const u=calendarFeedUrl(a&&a.dataset&&a.dataset.cat||'');if(u)copy(u)},
  calendarDisable:async()=>{if(!confirm('Revoke the private calendar feed? You will also need to remove the subscribed calendar from Apple Calendar.'))return;try{await revokeCalendarFeed();render();toast('Calendar feed revoked. Remove the old subscription from Apple Calendar.')}catch(e){toast(e.message||'Could not revoke calendar feed')}},
- icsAll:()=>downloadICS('SecondBrain-reminders.ics',reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true})),
+ icsAll:()=>openCalExport(),
+ icsCat:a=>{const c=a.dataset.cat,can=$('#icsCancel')?.checked!==false,evs=reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true,off:true,cancelled:can}).filter(e=>!c||e.cat===c);closeModal();downloadICS(`HBT-${c?CAL_CATS[c].replace(/ /g,'-'):'All'}.ics`,evs,c?'HBT · '+CAL_CATS[c]:'HBT Systems')},
+ cancelBlock:a=>{const b=get(a.dataset.id);if(!b)return;if(b.repeat&&S.occ&&!confirm('Cancel the whole series? (Use “Skip this date only” for one occurrence.)'))return;put({...b,cancelled:true});closeDrawer();render();toast('Event cancelled — export or sync the calendar to update Apple Calendar')},
+ restoreBlock:a=>{const b=get(a.dataset.id);if(!b)return;put({...b,cancelled:false});refresh();toast('Event restored')},
  icsDay:a=>{const d=a.dataset.d;downloadICS(`SecondBrain-${d}.ics`,blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''})),'Second Brain · '+fmtDate(d))},
  icsWeek:a=>{const s0=a.dataset.d,days=range(s0,+a.dataset.n||7);downloadICS(`SecondBrain-week-${s0}.ics`,days.flatMap(d=>blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''}))),'Second Brain')},
  icsItem:a=>{const it=get(a.dataset.id);downloadICS(safeName(title(it))+'.ics',itemEvents(it))},
