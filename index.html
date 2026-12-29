@@ -658,6 +658,27 @@ body.privacy .app,body.privacy #drawer,body.privacy #modal{filter:blur(18px)}
 .pd-ph{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
 .pd-b{width:92px;height:122px;border-radius:10px;overflow:hidden;padding:0;border:1px solid var(--line);background:var(--sunk)}
 .pd-b img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* ===== v15: people filters, templates, goal parts ===== */
+.pbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.pbar input[type=search]{flex:1 1 240px;min-width:180px}
+.pbar select{width:auto}
+.pchips{display:flex;flex-wrap:wrap;gap:6px}
+.pchips button{padding:5px 11px;border-radius:999px;border:1px solid var(--line2);font-size:12.5px;background:var(--panel)}
+.pchips button b{font-weight:650;color:var(--ink3);margin-left:2px}
+.pchips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pchips button.on b{color:inherit;opacity:.7}
+.tplgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.tplc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);position:relative}
+.tplc small{font-size:11.5px;color:var(--ink3)}
+.tplc:hover:not([disabled]){border-color:var(--acc)}
+.tplc.on{opacity:.6}.tplc em{position:absolute;top:8px;right:10px;font-style:normal;font-size:11px;color:var(--ok-ink)}
+.gparts{display:grid;gap:8px}
+.gparts>div{display:grid;grid-template-columns:minmax(110px,1fr) 2fr auto;gap:10px;align-items:center}
+.gparts .bar{height:8px;background:var(--sunk);border-radius:6px;overflow:hidden}
+.gparts .bar i{display:block;height:100%;background:var(--goals);border-radius:6px;transition:width .4s}
+.pp-big{position:relative;padding:0;border:0;background:none;cursor:pointer;flex:none;display:block;width:64px;height:64px;min-width:64px}
+.pp-big span{position:absolute;right:-4px;bottom:-4px;font-size:13px;background:var(--panel);border-radius:50%;width:24px;height:24px;display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.2)}
 </style>
 </head>
 <body>
@@ -1124,7 +1145,7 @@ function habitStats(h,days=30){
 const sleepH=d=>hval(get('h_sleephrs')||{kind:'derived',formula:'sleep'},d);
 
 /* ================= goals/tasks logic ================= */
-function goalProgress(g){const m=g.milestones||[];if(m.length)return Math.round(m.filter(x=>x.done).length/m.length*100);return +g.progress||0}
+function goalProgress(g){if(g.status==='Done')return 100;const ps=typeof goalParts==='function'?goalParts(g):[];if(ps.length)return Math.round(ps.reduce((a,p)=>a+p.pct,0)/ps.length);return +g.progress||0}
 function quadrant(t){return t.important&&t.urgent?'do':t.important?'plan':t.urgent?'delegate':'drop'}
 function score(t){let s=(t.important?3:0)+(t.urgent?2:0);if(relOf(t.id,'goal').length)s+=1;if(t.due){const n=daysBetween(TODAY(),t.due);if(n<0)s+=3;else if(n<=1)s+=2;else if(n<=7)s+=1}return s}
 const openTasks=()=>all('task').filter(t=>t.status!=='Done');
@@ -1234,7 +1255,7 @@ function render(){
   $('#main').innerHTML=fn();
   afterRender();
 }
-function afterRender(){
+function afterRender(){try{checkGoalAchieved()}catch(e){}
   const w=$('.hgrid-wrap');if(w)w.scrollLeft=w.scrollWidth;
   if($('#graph'))drawGraph();
   hydrate($('#main'));
@@ -1415,9 +1436,9 @@ function pTasks(){
 
 /* ================= WORK ================= */
 function pWork(){
-  const sub=S.sub.work,tabs=[['log','Daily log'],['updates','Updates'],['wins','Achievements'],['oneonone','1:1s & feedback'],['goals','Goals'],['career','Career'],['summary','Summaries']];
+  const sub=S.sub.work,tabs=[['log','Daily log'],['updates','Updates'],['wins','Achievements'],['oneonone','1:1s & feedback'],['goals','Goals'],['career','Career'],['summary','Summaries'],...(workMode()?[]:[['people','People']])];
   const acts=`${seg('work',tabs,sub)}${workMode()?'':`<button class="btn" data-act="importWork" title="Merge a SecondBrain-work file (.json or .zip) from the work Mac">${icon('download')}Import from work Mac</button>`}`;
-  const body={log:workLog,updates:workUpdates,wins:workWins,oneonone:workOneOnOne,goals:workGoals,career:workCareer,summary:workSummary}[sub]();
+  const body={log:workLog,updates:workUpdates,wins:workWins,oneonone:workOneOnOne,goals:workGoals,career:workCareer,summary:workSummary,people:workPeople}[sub]();
   return header(workMode()?'Work log':'Work',workMode()?'This Mac keeps only work data. Send it to your iPhone weekly.':`${esc(DB.settings.role||'')} · log what you do daily, collect wins, roll them up.`,acts)+body;
 }
 function workLog(){
@@ -1503,11 +1524,10 @@ function workSummary(){
 
 /* ================= PEOPLE ================= */
 function pPeople(){
-  const f=S.sub.peopleF,rf=S.sub.peopleRelF||'all';
-  const ps=all('person').filter(p=>(f==='all'||p.circle===f||(f==='reconnect'&&p.every&&p.lastContact&&daysBetween(p.lastContact,TODAY())>p.every))&&(rf==='all'||(rf==='unspecified'?!p.relation:p.relation===rf))).sort((a,b)=>a.title.localeCompare(b.title));
-  return header('People',workMode()?'Your work contacts — managers, colleagues, clients and mentors.':'Who you spend time with, and what that time is turning you into.',`${seg('peopleF',[['all','All'],['expand','Expand'],['limit','Limit'],['dis','Step away'],['reconnect','Reconnect']],f)}<label class="fld" style="min-width:155px;margin:0"><span class="sr-only">Filter by relationship</span><select data-change="peopleRelF" aria-label="Filter by relationship"><option value="all" ${rf==='all'?'selected':''}>All relationships</option>${OPT.relation.map(r=>`<option value="${esc(r)}" ${rf===r?'selected':''}>${esc(r)}</option>`).join('')}<option value="unspecified" ${rf==='unspecified'?'selected':''}>Unspecified</option></select></label><button class="btn" data-act="catchup">${icon('plus')}Log catch-up</button>${newBtn('person','Person')}`)+
+  const ps=all('person');
+  return header('People',workMode()?'Your work contacts — managers, colleagues, clients and mentors.':'Who you spend time with, and what that time is turning you into.',`<button class="btn" data-act="catchup">${icon('plus')}Log catch-up</button>${newBtn('person','Person')}`)+
    intro('var(--people)','people','<b>Jim Rohn\u2019s association review:</b> ask what each person has you reading, saying, thinking and becoming, then decide where they fit: <b>expand</b> (more time), <b>limit</b> (less time) or <b>step away</b>. Every note, log, win and task that mentions someone shows up on their timeline.')+
-   `<div class="grid gauto">${ps.map(personCard).join('')||'<div class="empty">Nobody here.</div>'}</div>`;
+   peopleGrid(ps,'pp');
 }
 
 /* ================= MIND ================= */
@@ -1687,7 +1707,7 @@ const IPHONE_GUIDE=`<div class="card" id="iphone"><h3>${icon('phone')}Install on
 function remindersCard(){const rs=reminders(),l=DB.local;
   return `<div class="card" id="reminders"><h3>${icon('reviews')}Reminders &amp; calendar</h3>
    <p class="small ink2" style="margin-top:0">Apple Calendar provides reliable native alerts. Web Push can also alert this device while HBT Systems is closed once you configure the push service below.</p>
-   ${rs.map((r,i)=>`<div class="li" style="padding:6px 0"><input type="checkbox" ${r.on?'checked':''} data-change="remOn" data-i="${i}"><div class="t small">${esc(r.label)}<small>${{daily:'Every day',weekdays:'Weekdays',monthly:'Last day of the month'}[r.rule]||('Every '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][+r.rule.split(':')[1]])}</small></div>${withNow(`<input type="time" value="${r.time}" data-change="remTime" data-i="${i}" style="width:110px;min-height:34px;padding:4px 8px">`)}</div>`).join('')}
+   ${rs.map((r,i)=>`<div class="li" style="padding:6px 0"><input type="checkbox" ${r.on?'checked':''} data-change="remOn" data-i="${i}"><div class="t small">${esc(r.label)}<small>${{daily:'Every day',weekdays:'Weekdays',monthly:'Last day of the month'}[r.rule]||('Every '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][+r.rule.split(':')[1]])}</small></div>${withNow(`<input type="time" value="${r.time}" data-change="remTime" data-i="${i}" style="width:110px;min-height:34px;padding:4px 8px">`)}<button class="iconbtn" data-act="remDel" data-i="${i}" title="Remove" aria-label="Remove reminder">${icon('trash')}</button></div>`).join('')}${remTemplatesHTML()}
    <div class="small muted mt">Subscribe once to a private HBT Systems calendar feed. HBT republishes changes automatically; Apple Calendar refreshes the subscribed calendar periodically. Feed contains event titles and dates/times only — no notes or descriptions.</div>
    <div class="row wrap mt"><button class="btn acc" data-act="calendarEnable">${icon('calendar')}${l.calendarSubscriptionToken?'Update calendar feed':'Enable calendar subscription'}</button>${l.calendarSubscriptionToken?`<button class="btn" data-act="calendarCopy">${icon('copy')}Copy subscription URL</button><button class="btn" data-act="calendarRefresh">${icon('refresh-cw')}Sync now</button><button class="btn danger" data-act="calendarDisable">Revoke feed</button>`:''}<button class="btn" data-act="icsAll">${icon('download')}One-time .ics export</button><button class="btn" data-act="icsImport">${icon('upload')}Import a calendar file</button></div>
    ${l.calendarSubscriptionToken?`<label class="fld mt"><span>Private calendar subscription URL</span><input readonly value="${esc(calendarFeedUrl())}" onclick="this.select()"></label><p class="small muted">Last published: ${l.calendarLastSync?new Date(l.calendarLastSync).toLocaleString(): 'Pending'}${l.calendarSyncError?' · Error: '+esc(l.calendarSyncError):''}</p><ol class="small ink2" style="padding-left:18px;margin-bottom:0"><li>Copy the URL above.</li><li>On iPhone/iPad: Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar. Paste the URL.</li><li>On Mac: Calendar → File → New Calendar Subscription. Paste the URL.</li><li>Choose iCloud as the account/location if offered, so the subscription appears across your Apple devices.</li></ol><p class="tiny muted">Treat this URL like a password. Anyone who has it can view your calendar. Revoke it here if it is exposed.</p>`:''}
@@ -2233,7 +2253,7 @@ function reminderEvents(opts){
   const evs=[];
   if(opts.rules)reminders().filter(r=>r.on).forEach(r=>evs.push({uid:r.id,date:nextDateFor(r.rule),start:r.time,dur:15,title:r.label,rrule:ruleRR(r.rule),alarm:0,desc:'From your Second Brain reminders.'}));
   if(opts.habits)habits().filter(h=>h.remind).forEach(h=>evs.push({uid:'hab-'+h.id,date:TODAY(),start:h.remind,dur:10,title:'✓ '+h.title+(h.twoMin?' (2-min: '+h.twoMin+')':''),rrule:'FREQ=DAILY',alarm:0,desc:h.cue||''}));
-  if(opts.blocks){const end='9999-12-31';all('block').forEach(b=>{if(b.repeat){evs.push({uid:'blk-'+b.id,date:nextOcc({...b,until:''}),start:b.start,end:b.end,title:b.title,rrule:blockRR(b),exdate:b.except,alarm:10,desc:b.body||''})}else if(b.date>=TODAY()&&b.date<=end)evs.push({uid:'blk-'+b.id,date:b.date,start:b.start,end:b.end,title:b.title,alarm:10,desc:b.body||''})})}
+  if(opts.blocks){const end='9999-12-31';all('block').forEach(b=>{if(b.repeat){evs.push({uid:'blk-'+b.id,date:nextOcc({...b,until:''}),start:b.start,end:b.end,title:b.title,rrule:blockRR(b),exdate:b.except,alarm:blockAlarm(),desc:b.body||''})}else if(b.date>=TODAY()&&b.date<=end)evs.push({uid:'blk-'+b.id,date:b.date,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''})})}
   if(opts.tasks)openTasks().filter(t=>(t.due||t.plannedOn)&&(t.due||t.plannedOn)>=addDays(TODAY(),-1)).forEach(t=>evs.push({uid:'task-'+t.id,date:t.due||t.plannedOn,start:'09:00',dur:15,title:'☐ '+t.title,alarm:15,desc:t.body||'Task reminder'}));
   if(opts.birthdays)all('person').filter(p=>p.nextContact&&p.nextContact>=TODAY()).forEach(p=>evs.push({uid:'next-'+p.id,date:p.nextContact,allDay:true,title:'🤝 Catch up with '+p.title,alarm:null}));
   if(opts.birthdays)all('person').filter(p=>p.birthday).forEach(p=>{const b=parseD(p.birthday),n=parseD(TODAY());let y=n.getFullYear();if(new Date(y,b.getMonth(),b.getDate())<n)y++;evs.push({uid:'bday-'+p.id,date:ymd(new Date(y,b.getMonth(),b.getDate())),allDay:true,title:'🎂 '+p.title+'\u2019s birthday',rrule:'FREQ=YEARLY',alarm:null})});
@@ -2257,7 +2277,7 @@ const ICS_ACT={
  icsShare:async()=>{const x=S.icsBlob;if(!x)return;try{const f=new File([x.blob],x.name,{type:'text/calendar'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});closeModal();return}}catch(e){if(e&&e.name==='AbortError')return}downloadBlob(x.name,x.blob);closeModal()},
 };
 function itemEvents(it){
-  if(it.type==='block')return [{uid:'blk-'+it.id,date:it.repeat?nextOcc({...it,until:''}):it.date,start:it.start,end:it.end,title:it.title,alarm:10,desc:it.body||'',rrule:blockRR(it),exdate:it.except}];
+  if(it.type==='block')return [{uid:'blk-'+it.id,date:it.repeat?nextOcc({...it,until:''}):it.date,start:it.start,end:it.end,title:it.title,alarm:blockAlarm(),desc:it.body||'',rrule:blockRR(it),exdate:it.except}];
   if(it.type==='task'&&it.due)return [{uid:'task-'+it.id,date:it.due,allDay:true,title:'☐ '+it.title,alarm:null,desc:it.body||''}];
   if(it.type==='goal'&&it.due)return [{uid:'goal-'+it.id,date:it.due,allDay:true,title:'◎ '+it.title,alarm:null}];
   if(it.type==='person'&&it.birthday)return reminderEvents({birthdays:true}).filter(e=>e.uid==='bday-'+it.id);
@@ -3380,6 +3400,86 @@ function composeChange(el){
   return false;
 }
 
+/* ================= v15: people filters & photos, notification templates, goal progress from habits/tasks ================= */
+function filterPeople(ps,k){
+  const q=(S.sub[k+'Q']||'').toLowerCase(),c=S.sub[k+'C']||'all',r=S.sub[k+'R']||'all',so=S.sub[k+'S']||'name';
+  const last=p=>p.lastContact||'';
+  let out=ps.filter(p=>(c==='all'||p.circle===c||(c==='reconnect'&&p.every&&p.lastContact&&daysBetween(p.lastContact,TODAY())>p.every)||(c==='photo'&&!p.photo))
+    &&(r==='all'||(r==='unspecified'?!p.relation:p.relation===r))
+    &&(!q||[p.title,p.role,p.company,p.relation,p.body,p.tags].join(' ').toLowerCase().includes(q)));
+  const by={name:(a,b)=>a.title.localeCompare(b.title),recent:(a,b)=>last(b).localeCompare(last(a)),stale:(a,b)=>(last(a)||'0').localeCompare(last(b)||'0'),next:(a,b)=>(a.nextContact||'9999').localeCompare(b.nextContact||'9999'),linked:(a,b)=>related(b.id).length-related(a.id).length}[so];
+  return out.sort(by);
+}
+function peopleBar(ps,k,rels){
+  const c=S.sub[k+'C']||'all',r=S.sub[k+'R']||'all',so=S.sub[k+'S']||'name';
+  const cnt=f=>ps.filter(p=>p.circle===f).length,due=ps.filter(p=>p.every&&p.lastContact&&daysBetween(p.lastContact,TODAY())>p.every).length;
+  const relsUsed=(rels||OPT.relation).filter(x=>ps.some(p=>p.relation===x));
+  return `<div class="pbar"><input type="search" placeholder="Search name, role, company, notes…" value="${esc(S.sub[k+'Q']||'')}" data-change="pfQ" data-k="${k}">
+   <div class="pchips">${[['all','All',ps.length],['expand','Expand',cnt('expand')],['limit','Limit',cnt('limit')],['dis','Step away',cnt('dis')],['reconnect','Reconnect',due]].filter(x=>x[0]==='all'||x[2]).map(([v,l,n])=>`<button class="${c===v?'on':''}" data-act="pfC" data-k="${k}" data-v="${v}">${l} <b>${n}</b></button>`).join('')}</div>
+   ${relsUsed.length>1?`<select data-change="pfR" data-k="${k}" aria-label="Relationship"><option value="all">All relationships</option>${relsUsed.map(x=>`<option ${r===x?'selected':''}>${esc(x)}</option>`).join('')}${ps.some(p=>!p.relation)?`<option value="unspecified" ${r==='unspecified'?'selected':''}>Unspecified</option>`:''}</select>`:''}
+   <select data-change="pfS" data-k="${k}" aria-label="Sort">${[['name','A–Z'],['recent','Recently in touch'],['stale','Longest since contact'],['next','Next catch-up'],['linked','Most linked']].map(([v,l])=>`<option value="${v}" ${so===v?'selected':''}>Sort: ${l}</option>`).join('')}</select></div>`;
+}
+function peopleGrid(ps,k,rels){const list=filterPeople(ps,k);
+  return peopleBar(ps,k,rels)+`<div class="small muted mb">${list.length} of ${ps.length}</div><div class="grid gauto">${list.map(personCard).join('')||'<div class="empty">Nobody matches.</div>'}</div>`}
+function workPeople(){const ps=all('person').filter(isWorkPerson);
+  return `<div class="row wrap mb" style="gap:8px"><button class="btn" data-act="catchup">${icon('plus')}Log catch-up</button><button class="btn pri" data-act="new" data-type="person" data-relation="Colleague">${icon('plus')}Work contact</button></div>`+peopleGrid(ps,'wp',WORK_REL);}
+/* photo straight from the person page */
+function personPhotoQuick(pid){
+  let inp=$('#ppQuick');if(!inp){inp=document.createElement('input');inp.type='file';inp.id='ppQuick';inp.accept='image/*';inp.hidden=true;document.body.appendChild(inp)}
+  inp.value='';inp.onchange=async()=>{const f=inp.files&&inp.files[0];inp.value='';const p=get(pid);if(!f||!p)return;
+    try{const r=await processImage(f);const id='f_'+uid();await IDB.put(id,r.blob);if(r.thumb)await IDB.put('t_'+id,r.thumb);
+      put({id,type:'file',title:(p.title+' photo'),mime:r.mime,size:r.blob.size,w:r.w,h:r.h,parent:p.id,links:[p.id],date:TODAY()});
+      put({...get(pid),photo:id});refresh();setTimeout(()=>hydrate(),60);toast('Photo updated')}catch(e){toast('Could not use that picture')}};
+  inp.click();
+}
+/* ---------- notification templates ---------- */
+const REM_TPL=[
+ ['💧 Hydration',[['💧 Drink a glass of water','10:00','daily'],['💧 Drink a glass of water','12:30','daily'],['💧 Drink a glass of water','15:00','daily'],['💧 Drink a glass of water','17:30','daily']]],
+ ['🧍 Move at work',[['🧍 Stand up & stretch','11:00','weekdays'],['🚶 10-minute walk after lunch','13:45','weekdays'],['🧍 Stand up & stretch','16:00','weekdays']]],
+ ['💼 Work rhythm',[['🎯 Top 3 for today','09:15','weekdays'],['🍱 Lunch away from the desk','13:00','weekdays'],['📝 Update work log','17:30','weekdays'],['🗂 Prep 1:1 notes for next week','16:00','weekly:5']]],
+ ['💊 Medicine',[['💊 Morning medicine','08:30','daily'],['💊 Night medicine','21:30','daily']]],
+ ['😴 Sleep wind-down',[['📵 Screens off — wind down','22:00','daily'],['🛏 Lights out','22:45','daily']]],
+ ['📚 Learning',[['📚 Read 20 pages','21:00','daily'],['🧠 Weekly learning review','11:00','weekly:6']]],
+ ['❤️ Relationships',[['📞 Call family','11:00','weekly:6'],['🤝 Who needs a catch-up? (People → Reconnect)','19:30','weekly:3']]],
+ ['💰 Money',[['💰 Log this week\u2019s spending','20:00','weekly:0'],['💳 Pay bills & review budget','19:00','monthly']]],
+ ['🙏 Mindfulness',[['🧘 Meditate 10 minutes','06:45','daily'],['🙏 Three things I\u2019m grateful for','21:15','daily']]],
+];
+const RULE_O=[['daily','Every day'],['weekdays','Weekdays'],...[1,2,3,4,5,6,0].map(w=>['weekly:'+w,'Every '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][w]]),['monthly','Last day of the month']];
+const blockAlarm=()=>DB.settings.blockAlarm==null||DB.settings.blockAlarm===''?10:(+DB.settings.blockAlarm<0?null:+DB.settings.blockAlarm);
+function saveRems(rs){DB.settings.reminders=rs;DB.settings.u=Date.now();persist();render()}
+function remTemplatesHTML(){const rs=reminders();
+  return `<details class="mt remtpl"><summary class="small" style="cursor:pointer;font-weight:600">＋ Add from a template · custom reminder · alert timing</summary>
+   <div class="tplgrid mt">${REM_TPL.map(([n,list],i)=>{const have=list.every(([l,t])=>rs.some(r=>r.label===l&&r.time===t));return `<button class="tplc ${have?'on':''}" data-act="remTpl" data-i="${i}" ${have?'disabled':''}><b>${n}</b><small>${list.map(x=>fmtShortTime(x[1])).join(' · ')}</small>${have?'<em>added</em>':''}</button>`}).join('')}</div>
+   <form class="row wrap mt" data-form="remNew" style="gap:6px"><input name="label" placeholder="Custom reminder, e.g. 🧴 Skincare" style="flex:1;min-width:170px"><input name="time" type="time" value="09:00" style="width:110px"><select name="rule" style="width:auto">${RULE_O.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select><button class="btn acc">${icon('plus')}Add</button></form>
+   <label class="fld mt" style="max-width:320px"><span>Alert before time blocks</span><select data-change="blockAlarm">${[[-1,'No alert'],[0,'At start time'],[5,'5 minutes before'],[10,'10 minutes before'],[15,'15 minutes before'],[30,'30 minutes before'],[60,'1 hour before']].map(([v,l])=>`<option value="${v}" ${(blockAlarm()??-1)===v?'selected':''}>${l}</option>`).join('')}</select></label>
+   <p class="tiny muted" style="margin-bottom:0">Templates add normal reminders — change times or untick them above. After changes, sync the calendar feed or export again.</p></details>`;
+}
+/* ---------- goal progress from milestones, linked tasks and linked habits ---------- */
+function goalParts(g){
+  const ms=g.milestones||[],rel=related(g.id),ts=rel.filter(x=>x.type==='task'),hs=rel.filter(x=>x.type==='habit'&&!x.deleted),parts=[];
+  if(ms.length)parts.push({k:'Milestones',pct:Math.round(ms.filter(x=>x.done).length/ms.length*100),txt:`${ms.filter(x=>x.done).length}/${ms.length}`});
+  if(ts.length)parts.push({k:'Tasks',pct:Math.round(ts.filter(t=>t.status==='Done').length/ts.length*100),txt:`${ts.filter(t=>t.status==='Done').length}/${ts.length} done`});
+  hs.forEach(h=>{const s=habitStats(h,30);parts.push({k:h.title,pct:s.rate,txt:`${s.rate}% · 30 days${s.streak>1?' · 🔥'+s.streak:''}`,habit:true})});
+  return parts;
+}
+function checkGoalAchieved(){
+  all('goal').forEach(g=>{if(g.status==='Done'||g.achievedAt)return;const ps=goalParts(g).filter(p=>!p.habit);if(!ps.length)return;
+    if(ps.every(p=>p.pct>=100)&&goalParts(g).every(p=>!p.habit||p.pct>=80)){put({...g,status:'Done',achievedAt:Date.now()});toast(`🎉 Goal achieved: ${g.title}`)}});
+}
+const PEOPLE_ACT={
+ pfC:a=>{S.sub[a.dataset.k+'C']=a.dataset.v;render()},
+ personPhotoQuick:a=>personPhotoQuick(a.dataset.id),
+ remTpl:a=>{const [,list]=REM_TPL[+a.dataset.i];const rs=reminders();list.forEach(([label,time,rule],j)=>{if(!rs.some(r=>r.label===label&&r.time===time))rs.push({id:'r_t'+a.dataset.i+'_'+j+'_'+Date.now().toString(36),label,time,rule,on:true})});saveRems(rs);toast(`${REM_TPL[+a.dataset.i][0]} reminders added`)},
+ remDel:a=>{const rs=reminders();rs.splice(+a.dataset.i,1);saveRems(rs)},
+};
+function peopleChange(el){const c=el.dataset.change,k=el.dataset.k;
+  if(c==='pfQ'){S.sub[k+'Q']=el.value;render();setTimeout(()=>{const i=$(`[data-change=pfQ][data-k=${k}]`);if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},0);return true}
+  if(c==='pfR'){S.sub[k+'R']=el.value;render();return true}
+  if(c==='pfS'){S.sub[k+'S']=el.value;render();return true}
+  if(c==='blockAlarm'){DB.settings.blockAlarm=+el.value;DB.settings.u=Date.now();persist();toast('Saved — sync or export the calendar to apply');return true}
+  return false;
+}
+
 /* ================= drawer (detail view) ================= */
 function closeDrawer(){S.openId=null;$('#drawer').innerHTML=''}
 function closeModal(){const e=S.edit;$('#modal').innerHTML='';S.edit=null;if(e&&!get(e.id)&&filesOf(e.id).length)removeFilesOf(e.id)}
@@ -3394,12 +3494,12 @@ function detailBody(it){
   const kv=rows=>`<dl class="kv">${rows.filter(r=>r[1]!=null&&r[1]!=='').map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   switch(it.type){
    case 'person':{const circ={expand:'Expand — spend more time',limit:'Limit — spend less time',dis:'Step away'}[it.circle];
-     return kv([['Relationship',esc(it.relation)],['Role',esc(it.role)],['Association',circ?`<span class="chip circ-${it.circle}" style="cursor:default"><span>${circ}</span></span>`:''],['Last contact',it.lastContact?`${fmtDate(it.lastContact)} (${ago(it.lastContact)})`:''],['Reconnect',it.every?`every ${it.every} days`:''],['Birthday',it.birthday?fmtDate(it.birthday,{month:'long',day:'numeric'}):'']])+
+     return `<div class="row mb" style="gap:12px"><button class="pp-big" data-act="personPhotoQuick" data-id="${it.id}" title="${it.photo?'Change':'Add'} photo">${avatarHTML(it,64)}<span>📷</span></button><div class="small muted">${it.photo?'Tap the photo to change it':'Tap to add a photo'}</div></div>`+kv([['Relationship',esc(it.relation)],['Role',esc(it.role)],['Association',circ?`<span class="chip circ-${it.circle}" style="cursor:default"><span>${circ}</span></span>`:''],['Last contact',it.lastContact?`${fmtDate(it.lastContact)} (${ago(it.lastContact)})`:''],['Reconnect',it.every?`every ${it.every} days`:''],['Birthday',it.birthday?fmtDate(it.birthday,{month:'long',day:'numeric'}):'']])+
       `<button class="btn acc sm mb" data-act="catchup" data-id="${it.id}">${icon('plus')}Log a catch-up</button>
       <div class="rohn">${[['reading','What do they have me reading?'],['saying','What do they have me saying?'],['thinking','What do they have me thinking?'],['becoming','What do they have me becoming?']].map(([k,q])=>`<div class="q"><small>${q}</small>${esc(it[k]||'—')}</div>`).join('')}</div>${it.notes?`<div class="mt">${rich(it.notes,{id:it.id,k:'notes'})}</div>`:''}${catchupTimeline(it)}`}
    case 'quote':return `${it.qkind||it.theme?`<div class="row wrap mb" style="gap:6px">${it.qkind?`<span class="badge" style="--tc:${QK_COL[it.qkind]||'var(--ink3)'}">${esc(it.qkind)}</span>`:''}${it.theme?`<span class="small muted">${esc(it.theme)}</span>`:''}</div>`:''}<p class="${it.inWords?'principle':'quote'}">${esc(it.text)}</p><div class="qby">${it.inWords?'Idea from ':'— '}${esc(it.author||'')}${it.source?', '+esc(it.source):''}${it.inWords?' · in my words':''}</div>${it.body?`<div class="mt">${rich(it.body)}</div>`:''}`;
    case 'habit':return habitDetail(it);
-   case 'goal':{const p=goalProgress(it),c=AREA_C[it.area];return kv([['Area',esc(it.area)],['Timeframe',esc(it.timeframe)],['Status',esc(it.status)],['Due',it.due?fmtDate(it.due,{month:'short',day:'numeric',year:'numeric'}):'']])+
+   case 'goal':{const p=goalProgress(it),c=AREA_C[it.area],gp=goalParts(it);return `<div class="gparts mb">${gp.length?gp.map(x=>`<div><span class="small">${x.habit?'🔁 ':x.k==='Tasks'?'☑ ':'◎ '}${esc(x.k)}</span><div class="bar"><i style="width:${x.pct}%"></i></div><span class="tiny muted num">${esc(x.txt)}</span></div>`).join(''):'<div class="small muted">Link habits and tasks to this goal (Links → +) and its progress moves by itself as you tick them.</div>'}</div>`+kv([['Area',esc(it.area)],['Timeframe',esc(it.timeframe)],['Status',esc(it.status)],['Due',it.due?fmtDate(it.due,{month:'short',day:'numeric',year:'numeric'}):'']])+
      `<div class="row mb"><div style="flex:1">${prog(p,c)}</div><b class="num">${p}%</b></div>${(it.milestones||[]).map((m,i)=>`<div class="ms"><button class="cb ${m.done?'on':''}" data-act="ms" data-id="${it.id}" data-i="${i}">${icon('check')}</button><span class="${m.done?'done-t':''}">${esc(m.t)}</span></div>`).join('')}${it.why?`<div class="mt">${rich(it.why)}</div>`:''}`}
    case 'task':return kv([['Quadrant',{do:'Do first',plan:'Schedule',delegate:'Delegate',drop:'Drop'}[quadrant(it)]],['Due',it.due?fmtDate(it.due):''],['Estimate',it.est?it.est+' min':''],['Status',esc(it.status)],['Area',esc(it.area)],['Priority score',score(it)]])+`<button class="btn sm ${it.status==='Done'?'':'acc'} mb" data-act="taskDone" data-id="${it.id}">${it.status==='Done'?'Reopen':'Mark done'}</button>${rich(it.body)}`;
    case 'log':return kv([['Date',fmtDay(it.date)],['Project',esc(it.project)],['Type',esc(it.category)],['Hours',it.hours]])+rich(it.body)+`<button class="btn sm mt" data-act="promoteWin" data-id="${it.id}">${icon('trophy')}Turn into an achievement</button>`;
@@ -3660,6 +3760,7 @@ const ACT={
  ...TRACK_ACT,
  ...COMPOSE_ACT,
  ...ICS_ACT,
+ ...PEOPLE_ACT,
  skipOcc:a=>{const b=get(a.dataset.id);if(!b)return;put({...b,except:[...new Set([...(b.except||[]),a.dataset.d])]});closeDrawer();render();toast('Skipped '+fmtDate(a.dataset.d)+' only')},
  unskipOcc:(a,e)=>{e.preventDefault();const b=get(a.dataset.id);if(!b)return;put({...b,except:(b.except||[]).filter(x=>x!==a.dataset.d)});refresh()},
  endRepeat:a=>{const b=get(a.dataset.id);if(!b)return;const last=addDays(S.occ||TODAY(),-1);if(last<b.date){remove(b.id);toast('Removed')}else{put({...b,until:last});toast('Repeats until '+fmtDate(last))}closeDrawer();render()},
@@ -3671,7 +3772,7 @@ const ACT={
  closeD:()=>closeDrawer(), closeM:()=>closeModal(),
  scrimD:(a,e)=>{if(e.target===a)closeDrawer()}, scrimM:(a,e)=>{if(e.target===a)closeModal()},
  edit:a=>{const it=get(a.dataset.id);if(it)openEditor(it.type,it)},
- new:a=>{const d={};if(a.dataset.section)d.section=a.dataset.section;if(a.dataset.area)d.area=a.dataset.area;if(a.dataset.type==='goal'&&S.page==='work')d.area='Work';closeModal();openEditor(a.dataset.type,null,d)},
+ new:a=>{const d={};if(a.dataset.section)d.section=a.dataset.section;if(a.dataset.area)d.area=a.dataset.area;if(a.dataset.relation)d.relation=a.dataset.relation;if(a.dataset.type==='goal'&&S.page==='work')d.area='Work';closeModal();openEditor(a.dataset.type,null,d)},
  newNote:a=>openEditor('note',null,{title:unesc(a.dataset.title)}),
  newTask:a=>{const q=a.dataset.q;openEditor('task',null,{important:q==='do'||q==='plan',urgent:q==='do'||q==='delegate',...(a.dataset.area?{area:a.dataset.area}:{})})},
  save:()=>saveEditor(),
@@ -3770,8 +3871,8 @@ const ACT={
  calendarCopy:()=>{const u=calendarFeedUrl();if(u)copy(u)},
  calendarDisable:async()=>{if(!confirm('Revoke the private calendar feed? You will also need to remove the subscribed calendar from Apple Calendar.'))return;try{await revokeCalendarFeed();render();toast('Calendar feed revoked. Remove the old subscription from Apple Calendar.')}catch(e){toast(e.message||'Could not revoke calendar feed')}},
  icsAll:()=>downloadICS('SecondBrain-reminders.ics',reminderEvents({rules:true,habits:true,blocks:true,tasks:true,birthdays:true})),
- icsDay:a=>{const d=a.dataset.d;downloadICS(`SecondBrain-${d}.ics`,blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:10,desc:b.body||''})),'Second Brain · '+fmtDate(d))},
- icsWeek:a=>{const s0=a.dataset.d,days=range(s0,+a.dataset.n||7);downloadICS(`SecondBrain-week-${s0}.ics`,days.flatMap(d=>blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:10,desc:b.body||''}))),'Second Brain')},
+ icsDay:a=>{const d=a.dataset.d;downloadICS(`SecondBrain-${d}.ics`,blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''})),'Second Brain · '+fmtDate(d))},
+ icsWeek:a=>{const s0=a.dataset.d,days=range(s0,+a.dataset.n||7);downloadICS(`SecondBrain-week-${s0}.ics`,days.flatMap(d=>blocksOn(d).map(b=>({uid:'blk-'+b.id+'-'+d,date:d,start:b.start,end:b.end,title:b.title,alarm:blockAlarm(),desc:b.body||''}))),'Second Brain')},
  icsItem:a=>{const it=get(a.dataset.id);downloadICS(safeName(title(it))+'.ics',itemEvents(it))},
  icsImport:()=>$('#icsFile').click(),
  backupZip:()=>backupZip(),
@@ -3852,13 +3953,14 @@ document.addEventListener('submit',async e=>{
   if(k==='agenda'){const t=v('t');if(!t)return;const p=JSON.parse(JSON.stringify(get(f.dataset.id)));p.agenda=[...(p.agenda||[]),{t,done:false}];put(p);render();setTimeout(()=>$('form[data-form=agenda] input')?.focus(),10)}
   if(k==='journal'){const F=['gratitude','great','affirmation','amazing','better','body'];if(!F.some(x=>v(x)))return;const cur=v('id')&&get(v('id'));const j={...(cur||{id:uid(),type:'journal',date:TODAY(),links:[]})};F.forEach(x=>j[x]=v(x));put(j);render();toast('Journal saved · habit ticked')}
   if(k==='metricQuick'){saveMetricQuick(f);return}
+  if(k==='remNew'){const l=f.elements.label.value.trim();if(!l){toast('Name the reminder');return}const rs=reminders();rs.push({id:'r_c'+Date.now().toString(36),label:l,time:f.elements.time.value||'09:00',rule:f.elements.rule.value,on:true});saveRems(rs);toast('Reminder added');return}
   if(k==='cell'){saveCell(f);return}
   if(k==='cellOld'){const h=get(f.dataset.h);let val=v('v');if(h.kind!=='time')val=val===''?null:+val;setHv(f.dataset.h,f.dataset.d,val||val===0?val:null);closeModal();refresh()}
   if(k==='settings'){Object.assign(DB.settings,{name:v('name'),fullName:v('fullName'),role:v('role'),team:v('team'),company:v('company'),projects:v('projects').split(',').map(x=>x.trim()).filter(Boolean),targetRole:v('targetRole'),northStar:v('northStar'),u:Date.now()});syncProjects();persist();shell();render();toast('Saved')}
 });
 document.addEventListener('change',e=>{
   const el=e.target;
-  if(el.dataset.change&&(trackChange(el)||composeChange(el)))return;
+  if(el.dataset.change&&(trackChange(el)||composeChange(el)||peopleChange(el)))return;
   if(el.dataset.change==='peopleRelF'){S.sub.peopleRelF=el.value;render();return}
   if(el.dataset.change==='hSet'){const h=get(el.dataset.h);setHv(h.id,el.dataset.d,h.kind==='time'?el.value:(el.value===''?null:+el.value));render()}
   if(el.id==='importFile'&&el.files[0]){importAny(el.files[0]);el.value=''}
